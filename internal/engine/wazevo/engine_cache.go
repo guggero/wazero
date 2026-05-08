@@ -238,25 +238,31 @@ func deserializeCompiledModule(wazeroVersion string, reader io.ReadCloser) (cm *
 	}
 
 	if executableLen > 0 {
+		platform.BeginCodeWrite()
 		executable, err := platform.MmapCodeSegment(int(executableLen))
 		if err != nil {
+			platform.EndCodeWrite()
 			err = fmt.Errorf("compilationcache: error mmapping executable (len=%d): %v", executableLen, err)
 			return nil, false, err
 		}
 
 		_, err = io.ReadFull(reader, executable)
 		if err != nil {
+			platform.EndCodeWrite()
 			err = fmt.Errorf("compilationcache: error reading executable (len=%d): %v", executableLen, err)
 			return nil, false, err
 		}
 
 		expected := crc32.Checksum(executable, crc)
 		if _, err = io.ReadFull(reader, eightBytes[:4]); err != nil {
+			platform.EndCodeWrite()
 			return nil, false, fmt.Errorf("compilationcache: could not read checksum: %v", err)
 		} else if checksum := binary.LittleEndian.Uint32(eightBytes[:4]); expected != checksum {
+			platform.EndCodeWrite()
 			return nil, false, fmt.Errorf("compilationcache: checksum mismatch (expected %d, got %d)", expected, checksum)
 		}
 
+		platform.EndCodeWrite()
 		if err = platform.MprotectCodeSegment(executable); err != nil {
 			return nil, false, err
 		}

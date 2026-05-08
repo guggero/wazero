@@ -23,7 +23,11 @@ func CompilerSupports(features api.CoreFeatures) bool {
 
 func compilerPlatformSupports(features api.CoreFeatures) bool {
 	switch runtime.GOOS {
-	case "linux", "darwin", "freebsd", "netbsd", "windows":
+	case "linux", "darwin", "ios", "freebsd", "netbsd", "windows":
+		// iOS enforces W^X but supports MAP_JIT +
+		// pthread_jit_write_protect_np for per-thread write/execute
+		// toggling on arm64. The mmap_darwin_arm64.go implementation
+		// handles this; executableMmapSupported() verifies at startup.
 		if runtime.GOARCH == "arm64" {
 			if features.IsEnabled(experimental.CoreFeaturesThreads) {
 				return CpuFeatures.Has(CpuFeatureArm64Atomic)
@@ -57,6 +61,8 @@ func MunmapCodeSegment(code []byte) error {
 }
 
 func executableMmapSupported() bool {
+	// Allocate a code segment. On Darwin ARM64 this tries MAP_JIT
+	// first and sets jitEnabled on success.
 	seg, err := MmapCodeSegment(1)
 	if err != nil {
 		return false
@@ -64,6 +70,15 @@ func executableMmapSupported() bool {
 	defer func() {
 		_ = MunmapCodeSegment(seg)
 	}()
+
+	// Now that MmapCodeSegment may have set jitEnabled, test the
+	// full write → protect cycle. BeginCodeWrite toggles MAP_JIT
+	// pages to write mode; on classic platforms it is a no-op
+	// because the pages are already RW.
+	BeginCodeWrite()
+	seg[0] = 0
+	EndCodeWrite()
+
 	if err := MprotectCodeSegment(seg); err != nil {
 		return false
 	}

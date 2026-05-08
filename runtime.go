@@ -160,6 +160,18 @@ func NewRuntimeWithConfig(ctx context.Context, rConfig RuntimeConfig) Runtime {
 			configKind = engineKindInterpreter
 		}
 	}
+	// If the caller explicitly requested the compiler (via
+	// NewRuntimeConfigCompiler), verify the platform actually supports
+	// it. Without this check, an unsupported platform (e.g. iOS) would
+	// produce a confusing mmap/mprotect error much later during
+	// CompileModule or Instantiate instead of failing immediately.
+	if configKind == engineKindCompiler && configEngine == nil &&
+		!platform.CompilerSupports(config.enabledFeatures) {
+
+		panic("wazero: compiler is not supported on this platform " +
+			"(use NewRuntimeConfig for automatic fallback, or " +
+			"NewRuntimeConfigInterpreter explicitly)")
+	}
 	if configEngine == nil {
 		if configKind == engineKindCompiler {
 			configEngine = wazevo.NewEngine

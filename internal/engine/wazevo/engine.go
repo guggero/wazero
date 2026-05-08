@@ -369,8 +369,13 @@ func (e *engine) compileModule(ctx context.Context, module *wasm.Module, listene
 	}
 
 	// Allocate executable memory and then copy the generated machine code.
+	// BeginCodeWrite/EndCodeWrite bracket the write phase: on platforms
+	// with MAP_JIT (Darwin/iOS ARM64) they lock the OS thread and
+	// toggle per-thread W^X to write mode.
+	platform.BeginCodeWrite()
 	executable, err := platform.MmapCodeSegment(relocator.totalSize)
 	if err != nil {
+		platform.EndCodeWrite()
 		panic(err)
 	}
 	cm.executable = executable
@@ -392,6 +397,7 @@ func (e *engine) compileModule(ctx context.Context, module *wasm.Module, listene
 
 	relocator.resolveRelocations(machine, executable, importedFns)
 
+	platform.EndCodeWrite()
 	if err = platform.MprotectCodeSegment(executable); err != nil {
 		return nil, err
 	}
@@ -620,8 +626,10 @@ func (e *engine) compileHostModule(ctx context.Context, module *wasm.Module, lis
 	}
 
 	// Allocate executable memory and then copy the generated machine code.
+	platform.BeginCodeWrite()
 	executable, err := platform.MmapCodeSegment(totalSize)
 	if err != nil {
+		platform.EndCodeWrite()
 		panic(err)
 	}
 	cm.executable = executable
@@ -635,6 +643,7 @@ func (e *engine) compileHostModule(ctx context.Context, module *wasm.Module, lis
 		wazevoapi.PerfMap.Flush(uintptr(unsafe.Pointer(&executable[0])), cm.functionOffsets)
 	}
 
+	platform.EndCodeWrite()
 	if err = platform.MprotectCodeSegment(executable); err != nil {
 		return nil, err
 	}
@@ -934,13 +943,16 @@ func executablesFinalizer(exec *executables) {
 }
 
 func mmapExecutable(src []byte) []byte {
+	platform.BeginCodeWrite()
 	executable, err := platform.MmapCodeSegment(len(src))
 	if err != nil {
+		platform.EndCodeWrite()
 		panic(err)
 	}
 
 	copy(executable, src)
 
+	platform.EndCodeWrite()
 	if err = platform.MprotectCodeSegment(executable); err != nil {
 		panic(err)
 	}

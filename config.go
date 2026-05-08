@@ -224,7 +224,9 @@ const (
 //
 //   - This panics at runtime if the runtime.GOOS or runtime.GOARCH does not
 //     support compiler. Use NewRuntimeConfig to safely detect and fallback to
-//     NewRuntimeConfigInterpreter if needed.
+//     NewRuntimeConfigInterpreter if needed. In particular, iOS (GOOS=ios)
+//     does not support the compiler because its W^X policy prevents creating
+//     executable memory pages.
 //
 //   - If you are using wazero in buildmode=c-archive or c-shared, make sure that you set up the alternate signal stack
 //     by using, e.g. `sigaltstack` combined with `SA_ONSTACK` flag on `sigaction` on Linux,

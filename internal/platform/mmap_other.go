@@ -1,6 +1,7 @@
-// Separated from linux which has support for huge pages.
+// Separated from linux which has support for huge pages, and from
+// darwin/ios arm64 which uses MAP_JIT (see mmap_darwin_arm64.go).
 
-//go:build unix && !linux
+//go:build unix && !linux && !((darwin || ios) && arm64)
 
 package platform
 
